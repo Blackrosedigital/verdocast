@@ -8,6 +8,10 @@ import { sendMatchdayReminders } from "@/jobs/send-matchday-reminders";
  *
  * `?dry=1` reports who WOULD be emailed without sending or recording
  * anything — the safe way to inspect a window before a real run.
+ *
+ * Scheduled hourly in vercel.json. Hourly is enough for a 24h window, and the
+ * unique constraint in 0010 means a member is emailed once however often this
+ * runs. (vercel.json rejects extra keys on a cron entry, so the note lives here.)
  */
 export const dynamic = "force-dynamic";
 
