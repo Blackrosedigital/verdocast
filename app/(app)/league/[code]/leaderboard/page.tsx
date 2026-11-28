@@ -127,6 +127,7 @@ export default async function LeaderboardPage({
             <SeasonStandings
               leagueCode={code}
               unitLabel={seasonData.unitLabel}
+              totalMatchdays={seasonData.totalMatchdays}
               matchday={seasonData.matchday}
               matchdays={seasonData.matchdays}
               season={seasonData.season}

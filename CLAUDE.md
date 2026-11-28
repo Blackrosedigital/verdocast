@@ -102,7 +102,7 @@ Migrations are numbered and append-only in `supabase/migrations/`, applied with 
 - **competitions** — a timeless competition (Premier League, UEFA Champions League, FIFA World Cup). Carries the provider's league id.
 - **seasons** — a concrete edition (`2026/27`). `status` of `active` is what the ingestion job and the competition picker read; nothing is hardcoded per competition.
 - **teams** — clubs and national sides. Rendered as **colour + name**; crests are trademarked, so `crest_url` is stored but not displayed.
-- **fixtures** — one row per fixture. `matchday` is the gameweek (PL 1–38) or league-phase matchday (UCL 1–8), and is null for knockout ties and every World Cup fixture. `stage` is text, not an enum, because one column carries league seasons, the Swiss league phase and knockout rounds alike.
+- **fixtures** — one row per fixture. `matchday` is the gameweek (PL 1–38), the league-phase matchday (UCL 1–8), or a **knockout leg numbered on from the league phase** (UCL 9–17: play-off legs 9–10, R16 11–12, QF 13–14, SF 15–16, final 17). It is null for every World Cup fixture. Knockout numbering is fixed by stage and leg (`knockoutMatchday` in `lib/season.ts`), assigned only by the ingestion job, and never changed once set; name a matchday with `matchdayLabel`, never `"Matchday " + n`. `stage` is text, not an enum, because one column carries league seasons, the Swiss league phase and knockout rounds alike.
 - **organizations / licenses / leagues / members** — unchanged, except `leagues.season_id` and `leagues.start_matchday`.
 - **predictions** — one member's predicted score for one fixture. **The column is still named `match_id`** and points at `fixtures(id)`; renaming it would touch every call site at once, so it rides along when those move.
 - **matchday_points** — view, per member per matchday. Feeds both leaderboards.
@@ -113,6 +113,7 @@ Migrations are numbered and append-only in `supabase/migrations/`, applied with 
 ### Critical invariants
 - A `member` can only predict fixtures before `kickoff_utc`. Enforced in a Postgres trigger AND in application code.
 - A prediction is only valid for a fixture in the league's own season, at or after the league's `start_matchday`. Checked server-side — the client chooses the fixture id and cannot be trusted with it.
+- A fixture whose teams are not both known (a knockout tie published before the draw resolves it) cannot be predicted, and does not count towards a reminder's "picks missing".
 - **Points are only earned from `start_matchday` onward.** Earlier fixtures are visible, read-only and score nothing. Enforced where points are written (`lib/results.ts`) and again when standings are built.
 - A prediction outside the league's window is left **null**, not zero: "outside your window" is a different fact from "you scored nothing".
 - `points_earned` is computed once, when a fixture transitions to `finished`. Never recompute on read. Ingestion will *not* retroactively score a fixture it missed — that repair is explicit, never a side effect of polling.
@@ -120,7 +121,7 @@ Migrations are numbered and append-only in `supabase/migrations/`, applied with 
 
 ## Jobs
 
-- **`jobs/ingest-results.ts`** — polls API-Football per **active season** (never a hardcoded competition), matching fixtures by `provider_fixture_id`. Inserts fixtures it doesn't have yet, which is how the UCL knockout bracket arrives after the January draw. Cron: every 5 minutes.
+- **`jobs/ingest-results.ts`** — polls API-Football per **active season** (never a hardcoded competition), matching fixtures by `provider_fixture_id`. Inserts fixtures it doesn't have yet, which is how the UCL knockout bracket arrives after each draw. Gives knockout legs their matchday (working out the leg from the tie's other fixture), fills in a missing knockout matchday, and fills in teams that were unknown at insert, before kickoff only. Cron: every 5 minutes.
 - **`jobs/send-matchday-reminders.ts`** — one reminder per member per matchday, in the 24h before it locks. Cron: hourly. Supports `?dry=1`.
 - **`scripts/seed-season.mjs`** — pulls a season's teams and fixtures from the provider. Idempotent.
 - **`lib/provider-football.ts`** — shared round/status/score mapping, so the seeder and the ingest job cannot drift. Note the trap it guards: the provider calls the August *qualifying* play-off `"Play-offs"` and February's *knockout* play-off `"Knockout Round Play-offs"`.

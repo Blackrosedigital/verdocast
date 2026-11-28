@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/db";
 import { matchdayUnitLabel } from "@/lib/matchday";
-import { firstFullyOpenMatchday, summariseMatchdays } from "@/lib/season";
+import { firstFullyOpenMatchday, knockoutMatchday, summariseMatchdays } from "@/lib/season";
 
 /**
  * The competitions someone can start a league in, and where that league would
@@ -27,6 +27,13 @@ export interface JoinableCompetition {
   startsAt: string | null;
   /** Season end, for the license expiry a league created now should get. */
   endsOn: string | null;
+  /**
+   * Nothing to join right now, but the season isn't over: a cup between a
+   * knockout round kicking off and the next round's draw, when the next legs
+   * don't exist at the provider yet. Ingestion inserts them after the draw and
+   * the competition becomes joinable again on its own.
+   */
+  awaitingDraw: boolean;
 }
 
 export async function listJoinableCompetitions(
@@ -79,6 +86,12 @@ export async function listJoinableCompetitions(
           : matchdays.filter((m) => m.matchday >= startMatchday).length,
       startsAt: start?.firstKickoff ?? null,
       endsOn: season.ends_on,
+      awaitingDraw: isAwaitingDraw({
+        startMatchday,
+        competitionKind: competition.kind,
+        matchdays: matchdays.map((m) => m.matchday),
+        leaguePhaseMatchdays: season.total_matchdays,
+      }),
     });
   }
 
@@ -114,4 +127,23 @@ export function licenseExpiryFor(
   const fallback = new Date(now);
   fallback.setFullYear(fallback.getFullYear() + 1);
   return fallback.toISOString();
+}
+
+/**
+ * A cup with nothing open to join, whose final isn't on the schedule yet, is
+ * between rounds rather than finished: the next knockout legs only appear at
+ * the provider after their draw. A domestic league has no draws, so for it
+ * "nothing open" always means the season is over.
+ */
+export function isAwaitingDraw(opts: {
+  startMatchday: number | null;
+  competitionKind: string;
+  matchdays: number[];
+  leaguePhaseMatchdays: number | null;
+}): boolean {
+  if (opts.startMatchday != null) return false;
+  if (opts.competitionKind === "league") return false;
+  const finalMatchday = knockoutMatchday("final", 1, opts.leaguePhaseMatchdays);
+  if (finalMatchday == null) return false;
+  return !opts.matchdays.includes(finalMatchday);
 }

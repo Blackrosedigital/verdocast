@@ -17,6 +17,11 @@ import {
  * and Champions League league-phase matchdays. A World Cup league has a null
  * matchday on every fixture and keeps the original all-fixtures view, so
  * `isMatchdaySeason` is the branch the page switches on.
+ *
+ * Champions League knockout legs are matchdays too (9..17, see
+ * `knockoutMatchday` in lib/season.ts), so the view carries on from the league
+ * phase into February without a second code path. Use `matchdayLabel` with
+ * `totalMatchdays` to name one.
  */
 
 export interface MatchdaySeasonInfo {
@@ -207,7 +212,11 @@ export async function loadMatchdayView(opts: {
       status: f.status,
       homeScore: f.home_score,
       awayScore: f.away_score,
-      locked: new Date(f.kickoff_utc).getTime() <= nowMs,
+      // A knockout tie published before its teams are known is shown (the
+      // round's shape is worth seeing) but not predictable; the server action
+      // refuses it too.
+      locked:
+        new Date(f.kickoff_utc).getTime() <= nowMs || !f.home_team_id || !f.away_team_id,
       prediction: pred
         ? {
             homeScore: pred.home_score,

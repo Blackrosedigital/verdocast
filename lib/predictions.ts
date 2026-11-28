@@ -68,7 +68,7 @@ export async function submitPrediction(input: {
   // in it at all.
   const { data: fixture } = await admin
     .from("fixtures")
-    .select("kickoff_utc, season_id, matchday")
+    .select("kickoff_utc, season_id, matchday, home_team_id, away_team_id")
     .eq("id", matchId)
     .maybeSingle();
   if (!fixture) {
@@ -98,6 +98,17 @@ export async function submitPrediction(input: {
       ok: false,
       error: "That match is from before your league started.",
       code: "before_league_start",
+    };
+  }
+
+  // A knockout tie can exist before both clubs are known. "TBD v TBD" is not
+  // a prediction anyone can make in good faith, and a score against it would
+  // silently attach to whoever the draw produces.
+  if (league.season_id && (!fixture.home_team_id || !fixture.away_team_id)) {
+    return {
+      ok: false,
+      error: "This tie’s teams aren’t confirmed yet.",
+      code: "teams_unknown",
     };
   }
 
