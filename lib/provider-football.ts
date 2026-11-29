@@ -120,3 +120,35 @@ export function resultChar(
   if (home < away) return "A";
   return "D";
 }
+
+/**
+ * The provider's error for a response, or null when it is usable.
+ *
+ * API-Football answers a suspended account, a lapsed plan or a season the plan
+ * does not cover with HTTP 200, an empty `response` and the reason in `errors`
+ * — an object keyed by kind ({"access": "Your account is suspended ..."}) or,
+ * when there is nothing wrong, an empty array. Read naively that is "no
+ * fixtures changed", which is how the ingest job once ran green for two months
+ * without writing a row. So: non-2xx, any entry in `errors`, or a body with no
+ * `response` array are all errors.
+ */
+export function providerError(httpStatus: number, body: unknown): string | null {
+  if (httpStatus < 200 || httpStatus >= 300) return `HTTP ${httpStatus}`;
+  if (typeof body !== "object" || body === null) return "unreadable response";
+
+  const errors = (body as { errors?: unknown }).errors;
+  if (Array.isArray(errors) && errors.length > 0) {
+    return errors.map(String).join("; ");
+  }
+  if (errors && typeof errors === "object" && !Array.isArray(errors)) {
+    const entries = Object.entries(errors as Record<string, unknown>);
+    if (entries.length > 0) {
+      return entries.map(([k, v]) => `${k}: ${String(v)}`).join("; ");
+    }
+  }
+
+  if (!Array.isArray((body as { response?: unknown }).response)) {
+    return "response missing";
+  }
+  return null;
+}

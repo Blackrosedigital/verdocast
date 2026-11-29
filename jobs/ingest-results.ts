@@ -3,6 +3,7 @@ import {
   mapProviderStatus,
   mapRound,
   ninetyMinuteScore,
+  providerError,
 } from "@/lib/provider-football";
 import { applyFixtureResult } from "@/lib/results";
 
@@ -40,6 +41,8 @@ export interface SeasonIngestSummary {
   finished: number;
   scored: number;
   skipped: number;
+  /** Why this season could not be polled. Its presence fails the whole run. */
+  error?: string;
 }
 
 export interface IngestSummary {
@@ -102,6 +105,7 @@ export async function ingestResults(): Promise<IngestSummary> {
       perSeason.push({
         competition: name, season: season.label,
         fixtures: 0, updated: 0, inserted: 0, finished: 0, scored: 0, skipped: 0,
+        error: "season has no provider competition or season id",
       });
       continue;
     }
@@ -112,13 +116,20 @@ export async function ingestResults(): Promise<IngestSummary> {
         `${API_BASE}/fixtures?league=${leagueId}&season=${providerSeason}`,
         { headers: { "x-apisports-key": key }, cache: "no-store" },
       );
-      const json = (await res.json()) as { response?: ApiFixture[] };
-      apiFixtures = json.response ?? [];
-    } catch {
-      // One provider hiccup must not abandon the other active seasons.
+      const json: unknown = await res.json().catch(() => null);
+      const problem = providerError(res.status, json);
+      if (problem) throw new Error(problem);
+      apiFixtures = (json as { response: ApiFixture[] }).response;
+    } catch (err) {
+      // One provider hiccup must not abandon the other active seasons — but it
+      // must be loud: recorded on the season and failing the run, never a
+      // quiet "nothing changed".
+      const error = `provider: ${err instanceof Error ? err.message : String(err)}`;
+      console.error(`[ingest] ${name} ${season.label}: ${error}`);
       perSeason.push({
         competition: name, season: season.label,
         fixtures: 0, updated: 0, inserted: 0, finished: 0, scored: 0, skipped: 0,
+        error,
       });
       continue;
     }
@@ -211,8 +222,12 @@ export async function ingestResults(): Promise<IngestSummary> {
     perSeason.push(summary);
   }
 
+  const failed = perSeason.filter((s) => s.error);
   return {
-    ok: true,
+    ok: failed.length === 0,
+    ...(failed.length > 0 && {
+      reason: failed.map((s) => `${s.competition} ${s.season}: ${s.error}`).join(" | "),
+    }),
     seasons: perSeason,
     fixtures: perSeason.reduce((n, s) => n + s.fixtures, 0),
     updated: perSeason.reduce((n, s) => n + s.updated, 0),

@@ -3,6 +3,7 @@ import {
   mapProviderStatus,
   mapRound,
   ninetyMinuteScore,
+  providerError,
   resultChar,
 } from "@/lib/provider-football";
 
@@ -115,5 +116,49 @@ describe("resultChar", () => {
   it("returns null when the score is incomplete", () => {
     expect(resultChar(null, 1)).toBeNull();
     expect(resultChar(1, null)).toBeNull();
+  });
+});
+
+describe("providerError", () => {
+  it("accepts a normal response with an empty errors array", () => {
+    expect(providerError(200, { errors: [], response: [] })).toBeNull();
+  });
+
+  it("accepts a response with no errors key at all", () => {
+    expect(providerError(200, { response: [{}] })).toBeNull();
+  });
+
+  it("reports a suspended account, which arrives as HTTP 200", () => {
+    expect(
+      providerError(200, {
+        errors: { access: "Your account is suspended" },
+        response: [],
+      }),
+    ).toBe("access: Your account is suspended");
+  });
+
+  it("reports a season the plan does not cover", () => {
+    expect(
+      providerError(200, { errors: { plan: "Free plans do not have access" }, response: [] }),
+    ).toBe("plan: Free plans do not have access");
+  });
+
+  it("reports errors given as an array", () => {
+    expect(providerError(200, { errors: ["a", "b"], response: [] })).toBe("a; b");
+  });
+
+  it("reports a non-2xx status", () => {
+    expect(providerError(429, { errors: [], response: [] })).toBe("HTTP 429");
+    expect(providerError(199, {})).toBe("HTTP 199");
+  });
+
+  it("reports an unreadable body", () => {
+    expect(providerError(200, null)).toBe("unreadable response");
+    expect(providerError(200, "oops")).toBe("unreadable response");
+  });
+
+  it("reports a body without a response array", () => {
+    expect(providerError(200, { errors: [] })).toBe("response missing");
+    expect(providerError(200, { errors: {}, response: null })).toBe("response missing");
   });
 });
