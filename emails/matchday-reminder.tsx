@@ -25,6 +25,10 @@ export interface MatchdayReminderEmailProps {
   /** "Gameweek" or "Matchday" — the competition's own word. */
   unitLabel: string;
   matchday: number;
+  /** Display name for the round, from `matchdayLabel` in lib/season.ts —
+   *  "Matchday 3", or "Round of 16 · 1st leg" for a knockout leg. Falls back
+   *  to "{unitLabel} {matchday}". */
+  matchdayName?: string;
   /** Pre-formatted deadline, e.g. "Saturday 12:30". Formatted by the caller,
    *  which knows the locale; an email cannot ask the browser. */
   deadline: string;
@@ -47,6 +51,7 @@ export function MatchdayReminderEmail({
   competitionName,
   unitLabel,
   matchday,
+  matchdayName,
   deadline,
   predicted,
   total,
@@ -55,13 +60,14 @@ export function MatchdayReminderEmail({
 }: MatchdayReminderEmailProps) {
   const outstanding = Math.max(0, total - predicted);
   const unit = unitLabel.toLowerCase();
+  const name = matchdayName ?? `${unitLabel} ${matchday}`;
 
   return (
     <Html>
       <Head />
       {/* Preview takes a single string, not interpolated children. */}
       <Preview>
-        {`${unitLabel} ${matchday} locks ${deadline} — ${outstanding} pick${outstanding === 1 ? "" : "s"} missing`}
+        {`${name} locks ${deadline} — ${outstanding} pick${outstanding === 1 ? "" : "s"} missing`}
       </Preview>
       <Body style={{ backgroundColor: bg, fontFamily: "Arial, sans-serif", margin: 0, padding: "24px" }}>
         <Container
@@ -79,7 +85,7 @@ export function MatchdayReminderEmail({
           </Text>
 
           <Heading style={{ color: text, fontSize: "26px", margin: "0 0 12px" }}>
-            {unitLabel} {matchday} locks {deadline}
+            {name} locks {deadline}
           </Heading>
 
           <Text style={{ color: text, fontSize: "15px", lineHeight: "1.6", margin: "0 0 20px" }}>

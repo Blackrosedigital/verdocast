@@ -7,7 +7,7 @@ import {
   selectReminderTargets,
   REMINDER_WINDOW_HOURS,
 } from "@/lib/reminders";
-import { summariseMatchdays } from "@/lib/season";
+import { matchdayLabel, summariseMatchdays } from "@/lib/season";
 
 /**
  * The weekly ritual: one reminder per member per matchday, in the 24 hours
@@ -59,7 +59,7 @@ export async function sendMatchdayReminders(opts?: {
 
   const { data: seasons } = await admin
     .from("seasons")
-    .select("id, label, competitions!inner(name, kind)")
+    .select("id, label, total_matchdays, competitions!inner(name, kind)")
     .eq("status", "active");
 
   if (!seasons || seasons.length === 0) {
@@ -90,18 +90,22 @@ export async function sendMatchdayReminders(opts?: {
     );
     if (!due) continue;
 
-    const { data: fixtures } = await admin
+    const { data: allFixtures } = await admin
       .from("fixtures")
       .select("id, home_team_id, away_team_id, kickoff_utc")
       .eq("season_id", season.id)
       .eq("matchday", due.matchday)
       .order("kickoff_utc", { ascending: true });
-    const fixtureIds = (fixtures ?? []).map((f) => f.id);
+    // A knockout leg can be published before every tie's clubs are known.
+    // Those fixtures can't be predicted, so they must not count as "picks
+    // missing" — otherwise everyone is outstanding and everyone is emailed.
+    const fixtures = (allFixtures ?? []).filter((f) => f.home_team_id && f.away_team_id);
+    const fixtureIds = fixtures.map((f) => f.id);
     if (fixtureIds.length === 0) continue;
 
     const teamIds = [
       ...new Set(
-        (fixtures ?? [])
+        fixtures
           .flatMap((f) => [f.home_team_id, f.away_team_id])
           .filter((id): id is string => !!id),
       ),
@@ -110,7 +114,7 @@ export async function sendMatchdayReminders(opts?: {
       ? await admin.from("teams").select("id, name").in("id", teamIds)
       : { data: [] };
     const teamName = new Map((teams ?? []).map((t) => [t.id, t.name]));
-    const preview = (fixtures ?? []).slice(0, FIXTURE_PREVIEW).map((f) => ({
+    const preview = fixtures.slice(0, FIXTURE_PREVIEW).map((f) => ({
       home: (f.home_team_id && teamName.get(f.home_team_id)) || "TBD",
       away: (f.away_team_id && teamName.get(f.away_team_id)) || "TBD",
     }));
@@ -177,6 +181,7 @@ export async function sendMatchdayReminders(opts?: {
             competitionName,
             unitLabel,
             matchday: due.matchday,
+            matchdayName: matchdayLabel(due.matchday, unitLabel, season.total_matchdays),
             deadline,
             predicted: target.predicted,
             total: fixtureIds.length,

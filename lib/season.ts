@@ -186,3 +186,107 @@ export function formatMatchdayRange(
     ? `${dayOnly(first)} – ${dayMonth(last)}`
     : `${dayMonth(first)} – ${dayMonth(last)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Knockout rounds as matchdays
+//
+// The Champions League does not stop being weekly after the league phase: the
+// knockout play-offs, round of 16, quarter- and semi-finals are two legs a
+// week apart, then a one-off final. Each leg is given a matchday number that
+// continues on from the league phase (UCL: 9..17), so the predict view, both
+// leaderboards, the reminder email and a league's `start_matchday` all treat a
+// knockout leg exactly like any other round. A company signing up in February
+// gets a league that starts at the round of 16, which is the same promise the
+// rest of the product makes.
+//
+// The numbering is FIXED by stage and leg rather than counted from whatever
+// fixtures exist. Predictions, reminders and points are all keyed on the
+// matchday number, so it must never shift once assigned — counting would
+// renumber everything if one round arrived late or out of order.
+//
+// ASSUMPTION: the current UCL format (play-off, R16, QF, SF two-legged; single
+// final; no third-place match, no round of 32). Stages outside this table keep
+// a null matchday and fall outside the matchday rhythm, as before.
+// ---------------------------------------------------------------------------
+
+/** Offsets from the last league-phase matchday, per leg, for each knockout stage. */
+export const KNOCKOUT_MATCHDAY_OFFSETS: Readonly<Record<string, readonly number[]>> = {
+  playoff: [1, 2],
+  r16: [3, 4],
+  qf: [5, 6],
+  sf: [7, 8],
+  final: [9],
+};
+
+const KNOCKOUT_STAGE_NAMES: Record<string, string> = {
+  playoff: "Knockout play-offs",
+  r16: "Round of 16",
+  qf: "Quarter-finals",
+  sf: "Semi-finals",
+  final: "Final",
+};
+
+/**
+ * The matchday number for one leg of a knockout stage, or null for a stage or
+ * leg this product does not number. `leaguePhaseMatchdays` is the season's
+ * `total_matchdays` (8 for the UCL); a season without one has no league phase
+ * to continue from.
+ */
+export function knockoutMatchday(
+  stage: string,
+  leg: number,
+  leaguePhaseMatchdays: number | null,
+): number | null {
+  if (leaguePhaseMatchdays == null || leaguePhaseMatchdays < 1) return null;
+  const offsets = KNOCKOUT_MATCHDAY_OFFSETS[stage];
+  const offset = offsets?.[leg - 1];
+  return offset == null ? null : leaguePhaseMatchdays + offset;
+}
+
+export interface KnockoutRound {
+  stage: string;
+  /** 1 or 2 for a two-legged stage, null for a single match (the final). */
+  leg: number | null;
+}
+
+/** The inverse of {@link knockoutMatchday}: which stage and leg a matchday is. */
+export function knockoutRoundFor(
+  matchday: number,
+  leaguePhaseMatchdays: number | null,
+): KnockoutRound | null {
+  if (leaguePhaseMatchdays == null || matchday <= leaguePhaseMatchdays) return null;
+  const offset = matchday - leaguePhaseMatchdays;
+  for (const [stage, offsets] of Object.entries(KNOCKOUT_MATCHDAY_OFFSETS)) {
+    const i = offsets.indexOf(offset);
+    if (i >= 0) return { stage, leg: offsets.length > 1 ? i + 1 : null };
+  }
+  return null;
+}
+
+/**
+ * What to call a matchday: "Matchday 3", "Gameweek 12", "Round of 16 · 1st
+ * leg", "Final". The one place this is decided, so the predict view, the
+ * leaderboard and the reminder email cannot disagree.
+ *
+ * `leaguePhaseMatchdays` null means a season with no knockout numbering (the
+ * Premier League passes 38 and simply never exceeds it).
+ */
+export function matchdayLabel(
+  matchday: number,
+  unitLabel: string,
+  leaguePhaseMatchdays: number | null,
+): string {
+  const ko = knockoutRoundFor(matchday, leaguePhaseMatchdays);
+  if (!ko) return `${unitLabel} ${matchday}`;
+  const name = KNOCKOUT_STAGE_NAMES[ko.stage]!;
+  if (ko.leg == null) return name;
+  return `${name} · ${ko.leg === 1 ? "1st" : "2nd"} leg`;
+}
+
+/** Is this matchday a knockout round rather than part of the league phase? */
+export function isKnockoutMatchday(
+  matchday: number,
+  leaguePhaseMatchdays: number | null,
+): boolean {
+  return knockoutRoundFor(matchday, leaguePhaseMatchdays) != null;
+}

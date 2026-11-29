@@ -1,6 +1,7 @@
 "use client";
 
 import type { JoinableCompetition } from "@/lib/competitions";
+import { isKnockoutMatchday, matchdayLabel } from "@/lib/season";
 import { cn } from "@/lib/utils";
 
 /**
@@ -47,6 +48,8 @@ export function CompetitionPicker({
         const selected = c.competitionSlug === value;
         const unit = c.unitLabel.toLowerCase();
         const closed = c.startMatchday == null;
+        const knockoutStart =
+          c.startMatchday != null && isKnockoutMatchday(c.startMatchday, c.totalMatchdays);
         const when = startsIn(c.startsAt);
 
         return (
@@ -72,7 +75,14 @@ export function CompetitionPicker({
               <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
                 {c.seasonLabel}
                 {closed ? (
-                  <> · season over</>
+                  <> · {c.awaitingDraw ? "opens again after the next draw" : "season over"}</>
+                ) : knockoutStart ? (
+                  <>
+                    {" · from the "}
+                    {matchdayLabel(c.startMatchday!, c.unitLabel, c.totalMatchdays)}
+                    {" · "}
+                    {c.remainingMatchdays} to play
+                  </>
                 ) : (
                   <>
                     {" · from "}

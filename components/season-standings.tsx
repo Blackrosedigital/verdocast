@@ -6,6 +6,7 @@ import type {
   MatchdayStandingRow,
   SeasonStandingRow,
 } from "@/lib/league-standings";
+import { isKnockoutMatchday, matchdayLabel } from "@/lib/season";
 import { cn } from "@/lib/utils";
 
 /**
@@ -57,6 +58,8 @@ function RankCell({ rank }: { rank: number }) {
 export interface SeasonStandingsProps {
   leagueCode: string;
   unitLabel: string;
+  /** League-phase length, so knockout legs are named rather than numbered. */
+  totalMatchdays: number | null;
   matchday: number;
   /** Scored matchdays, for the picker. */
   matchdays: number[];
@@ -71,6 +74,7 @@ export interface SeasonStandingsProps {
 export function SeasonStandings({
   leagueCode,
   unitLabel,
+  totalMatchdays,
   matchday,
   matchdays,
   season,
@@ -109,7 +113,9 @@ export function SeasonStandings({
             >
               {[...matchdays].reverse().map((md) => (
                 <option key={md} value={md}>
-                  {md}
+                  {isKnockoutMatchday(md, totalMatchdays)
+                    ? matchdayLabel(md, unitLabel, totalMatchdays)
+                    : md}
                 </option>
               ))}
             </select>
@@ -122,7 +128,7 @@ export function SeasonStandings({
       {tab === "matchday" && winners.length > 0 && (
         <p className="mt-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm">
           <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-            {unitLabel} {matchday} winner
+            {matchdayLabel(matchday, unitLabel, totalMatchdays)} winner
             {winners.length > 1 ? "s" : ""}
           </span>
           <br />
