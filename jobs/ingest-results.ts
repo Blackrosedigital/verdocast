@@ -3,7 +3,9 @@ import {
   mapProviderStatus,
   mapRound,
   ninetyMinuteScore,
+  providerError,
 } from "@/lib/provider-football";
+import { captureException } from "@/lib/observability";
 import { applyFixtureResult } from "@/lib/results";
 
 /**
@@ -40,6 +42,8 @@ export interface SeasonIngestSummary {
   finished: number;
   scored: number;
   skipped: number;
+  /** Why the provider call failed, when it did. Never contains the key. */
+  error?: string;
 }
 
 export interface IngestSummary {
@@ -112,13 +116,22 @@ export async function ingestResults(): Promise<IngestSummary> {
         `${API_BASE}/fixtures?league=${leagueId}&season=${providerSeason}`,
         { headers: { "x-apisports-key": key }, cache: "no-store" },
       );
-      const json = (await res.json()) as { response?: ApiFixture[] };
-      apiFixtures = json.response ?? [];
-    } catch {
-      // One provider hiccup must not abandon the other active seasons.
+      const json: unknown = await res.json().catch(() => null);
+      // A suspended account or lapsed plan still answers 200 with an empty
+      // response; the reason is only in `errors`. Treat it as a failure, or
+      // the job reports success while updating nothing (Sep-Nov 2026).
+      const failure = providerError(res.status, json);
+      if (failure) throw new Error(failure);
+      apiFixtures = (json as { response?: ApiFixture[] }).response ?? [];
+    } catch (err) {
+      // One provider hiccup must not abandon the other active seasons, but it
+      // must be visible: recorded on the season and fails the run overall.
+      const error = err instanceof Error ? err.message : String(err);
+      captureException(err, { job: "ingest-results", competition: name, season: season.label });
       perSeason.push({
         competition: name, season: season.label,
         fixtures: 0, updated: 0, inserted: 0, finished: 0, scored: 0, skipped: 0,
+        error,
       });
       continue;
     }
@@ -211,8 +224,12 @@ export async function ingestResults(): Promise<IngestSummary> {
     perSeason.push(summary);
   }
 
+  const failed = perSeason.filter((s) => s.error);
   return {
-    ok: true,
+    ok: failed.length === 0,
+    ...(failed.length > 0
+      ? { reason: failed.map((s) => `${s.competition} ${s.season}: ${s.error}`).join(" | ") }
+      : {}),
     seasons: perSeason,
     fixtures: perSeason.reduce((n, s) => n + s.fixtures, 0),
     updated: perSeason.reduce((n, s) => n + s.updated, 0),

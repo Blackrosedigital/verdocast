@@ -3,6 +3,7 @@ import {
   mapProviderStatus,
   mapRound,
   ninetyMinuteScore,
+  providerError,
   resultChar,
 } from "@/lib/provider-football";
 
@@ -115,5 +116,32 @@ describe("resultChar", () => {
   it("returns null when the score is incomplete", () => {
     expect(resultChar(null, 1)).toBeNull();
     expect(resultChar(1, null)).toBeNull();
+  });
+});
+
+describe("providerError", () => {
+  it("returns null for a healthy response", () => {
+    expect(providerError(200, { errors: [], response: [] })).toBeNull();
+    expect(providerError(200, { errors: {}, response: [] })).toBeNull();
+    expect(providerError(200, { response: [] })).toBeNull();
+  });
+
+  it("reports an object of errors, as sent for a suspended account or lapsed plan", () => {
+    expect(
+      providerError(200, { errors: { access: "Your account is suspended" }, response: [] }),
+    ).toBe("access: Your account is suspended");
+    expect(
+      providerError(200, { errors: { plan: "Free plans do not have access", token: "bad" } }),
+    ).toBe("plan: Free plans do not have access; token: bad");
+  });
+
+  it("reports an array or a bare string of errors", () => {
+    expect(providerError(200, { errors: ["Rate limit", "  "] })).toBe("Rate limit");
+    expect(providerError(200, { errors: "Down for maintenance" })).toBe("Down for maintenance");
+  });
+
+  it("reports a non-2xx status when the body carries no reason", () => {
+    expect(providerError(500, null)).toBe("HTTP 500");
+    expect(providerError(429, { errors: [] })).toBe("HTTP 429");
   });
 });

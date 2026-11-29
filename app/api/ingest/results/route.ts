@@ -18,7 +18,9 @@ async function handle(request: Request) {
     );
   }
   const summary = await ingestResults();
-  return NextResponse.json(summary);
+  // A failed run returns 502 so it shows as failed in Vercel's cron logs
+  // instead of a green 200 that hides a dead provider key.
+  return NextResponse.json(summary, { status: summary.ok ? 200 : 502 });
 }
 
 // Vercel Cron invokes via GET; allow POST for manual triggers too.
