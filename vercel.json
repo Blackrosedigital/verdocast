@@ -6,7 +6,6 @@
       "schedule": "*/5 * * * *"
     },
     {
-      "comment": "Matchday reminders. Hourly is enough for a 24h window, and the unique constraint in 0010 means a member is emailed once regardless of how often this runs.",
       "path": "/api/cron/reminders",
       "schedule": "0 * * * *"
     }
