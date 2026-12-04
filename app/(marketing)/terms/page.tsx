@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT = "support@verdocast.com";
-const UPDATED = "12 June 2026";
+const UPDATED = "4 December 2026";
 
 function Section({
   title,
@@ -47,7 +47,7 @@ export default function TermsPage() {
       <Section title="The Service">
         <p>
           Verdocast lets you run and play prediction leagues for football
-          tournaments: members forecast match scores, results are scored
+          competitions: members forecast match scores, results are scored
           automatically, and a leaderboard ranks players. The Service is
           provided for entertainment.
         </p>
@@ -62,12 +62,13 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="Free during the group stage">
+      <Section title="Free to play">
         <p>
-          The group-stage predictor is currently free. We may introduce paid
-          features (for example knockout-stage predictions) later; any charges
-          will be made clear before you pay, via Stripe. Where a paid plan
-          applies, the league size cap of that plan is enforced.
+          Playing in a league is free for members: no payment is needed to join,
+          predict or win a prize. Organisations can buy a licence for larger or
+          branded leagues; any charges are shown before you pay, via Stripe, and
+          the member cap of that licence is enforced. Verdocast is a game of
+          skill, not a betting or gambling service.
         </p>
       </Section>
 
@@ -87,7 +88,11 @@ export default function TermsPage() {
           changed afterwards. Scoring uses your league&rsquo;s rules (by default:
           exact score 5, correct goal difference 3, correct result 2). Match
           results are sourced from third-party data and may occasionally be
-          delayed or corrected; we score based on the results we receive.
+          delayed or corrected; we score based on the results we receive. Our{" "}
+          <a href="/competition-rules" className="text-primary underline">
+            Competition Rules
+          </a>{" "}
+          cover tie-breaks, eligibility and prizes.
         </p>
       </Section>
 
@@ -110,8 +115,9 @@ export default function TermsPage() {
       <Section title="Not affiliated">
         <p>
           Verdocast is an independent product and is not affiliated with,
-          endorsed by, or sponsored by FIFA or any football governing body. Team
-          names and tournament data are used for identification only.
+          endorsed by, or sponsored by FIFA, UEFA, the Premier League, or any club
+          or football governing body. Competition and team names are used for
+          identification only.
         </p>
       </Section>
 

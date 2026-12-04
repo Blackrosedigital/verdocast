@@ -101,12 +101,21 @@ function SiteFooter() {
           <Link href="/terms" className="hover:text-foreground">
             Terms
           </Link>
+          <Link href="/competition-rules" className="hover:text-foreground">
+            Competition rules
+          </Link>
+          <Link href="/security" className="hover:text-foreground">
+            Security
+          </Link>
+          <Link href="/dpa" className="hover:text-foreground">
+            DPA
+          </Link>
           <a href="mailto:support@verdocast.com" className="hover:text-foreground">
             Contact
           </a>
         </div>
         <p className="text-xs text-text-faint">
-          © 2026 Verdocast. Not affiliated with FIFA.
+          © 2026 Verdocast. Not affiliated with FIFA, UEFA or the Premier League.
         </p>
       </div>
     </footer>

@@ -19,6 +19,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE}/blog`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     { url: `${SITE}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
     { url: `${SITE}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
+    { url: `${SITE}/competition-rules`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
+    { url: `${SITE}/security`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
+    { url: `${SITE}/dpa`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
   ];
 
   const groups: MetadataRoute.Sitemap = GROUPS.map((g) => ({

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT = "support@verdocast.com";
-const UPDATED = "12 June 2026";
+const UPDATED = "4 December 2026";
 
 function Section({
   title,
@@ -39,10 +39,22 @@ export default function PrivacyPage() {
       </p>
 
       <p className="mt-6 text-sm leading-relaxed text-muted-foreground">
-        Verdocast (&ldquo;we&rdquo;, &ldquo;us&rdquo;) runs World Cup prediction
+        Verdocast (&ldquo;we&rdquo;, &ldquo;us&rdquo;) runs football prediction
         leagues at verdocast.com. This policy explains what we collect, why, and
         the choices you have.
       </p>
+
+      <Section title="Company leagues">
+        <p>
+          If your employer or another organisation invited you to its league,
+          that organisation decides how the league is used and is the controller
+          of your data for it; we process it on their behalf under our{" "}
+          <a href="/dpa" className="text-primary underline">
+            Data Processing Agreement
+          </a>
+          . For leagues you set up yourself, Verdocast is the controller.
+        </p>
+      </Section>
 
       <Section title="Information we collect">
         <ul className="list-disc space-y-2 pl-5">
@@ -72,7 +84,7 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li>To run your league: create your account, score predictions, and show leaderboards.</li>
           <li>To sign you in with magic links / one-time codes (no passwords).</li>
-          <li>To send transactional email (sign-in links and invitations).</li>
+          <li>To send transactional email (sign-in links, invitations and matchday reminders).</li>
           <li>To take payment and manage licenses, where applicable.</li>
           <li>To understand and improve the product (analytics, with your consent).</li>
         </ul>
@@ -112,16 +124,18 @@ export default function PrivacyPage() {
 
       <Section title="Data retention">
         <p>
-          We keep your data for the duration of the tournament and a limited
-          grace period afterwards, then delete or anonymise it. You can ask us
-          to delete your data sooner.
+          We keep your data while your league is active and for up to 90 days
+          after its season ends, then delete or anonymise it. You can ask us to
+          delete your data sooner.
         </p>
       </Section>
 
       <Section title="Your rights">
         <p>
           Under UK GDPR you can request access to, correction of, deletion of,
-          or a copy of your data, and object to certain processing. Email us at{" "}
+          or a copy of your data, and object to certain processing. You can
+          also complain to the Information Commissioner&rsquo;s Office (ico.org.uk).
+          Email us at{" "}
           <a href={`mailto:${CONTACT}`} className="text-primary underline">
             {CONTACT}
           </a>{" "}
