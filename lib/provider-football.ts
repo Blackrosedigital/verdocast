@@ -120,3 +120,32 @@ export function resultChar(
   if (home < away) return "A";
   return "D";
 }
+
+/**
+ * API-Football answers an account or plan problem with HTTP 200, an empty
+ * `response` and the reason in `errors`: an object such as
+ * `{ access: "Your account is suspended…" }` or `{ plan: "Free plans do not
+ * have access to this season…" }`, or an array of strings. No errors is `[]`
+ * or `{}`. Returns a single readable message, or null when the call is fine,
+ * so a lapsed key surfaces as a failed run instead of a quiet no-op.
+ */
+export function providerError(httpStatus: number, body: unknown): string | null {
+  const messages: string[] = [];
+  if (body && typeof body === "object" && "errors" in body) {
+    const errors = (body as { errors: unknown }).errors;
+    const values = Array.isArray(errors)
+      ? errors
+      : errors && typeof errors === "object"
+        ? Object.entries(errors).map(([k, v]) => `${k}: ${String(v)}`)
+        : errors
+          ? [errors]
+          : [];
+    for (const v of values) {
+      const text = String(v).trim();
+      if (text) messages.push(text);
+    }
+  }
+  if (messages.length > 0) return messages.join("; ");
+  if (httpStatus < 200 || httpStatus >= 300) return `HTTP ${httpStatus}`;
+  return null;
+}
