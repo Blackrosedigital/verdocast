@@ -4,6 +4,7 @@
 // job (jobs/ingest-results.ts) so the two can never disagree about what a
 // round means. Pure functions only — no I/O, no database, trivially testable.
 
+import { KNOCKOUT_MATCHDAY_OFFSETS, knockoutMatchday } from "@/lib/season";
 import type { Enums } from "@/types/db";
 
 /** `fixtures.stage` values. Text rather than an enum: one column has to carry
@@ -119,4 +120,93 @@ export function resultChar(
   if (home > away) return "H";
   if (home < away) return "A";
   return "D";
+}
+
+export interface KnockoutFixtureInput {
+  providerFixtureId: string;
+  stage: FixtureStage;
+  kickoffUtc: string;
+  /** Provider team ids; null/undefined while a tie's teams are not known. */
+  homeTeamId: string | number | null | undefined;
+  awayTeamId: string | number | null | undefined;
+}
+
+/** Legs of one tie are a week apart; fixtures within this of a stage's first
+ *  kickoff are its first leg. Only used when a tie's other leg is missing. */
+const FIRST_LEG_SPAN_MS = 4 * 24 * 60 * 60 * 1000;
+
+/**
+ * Give each knockout fixture its matchday number (see `knockoutMatchday` in
+ * lib/season.ts): provider fixture id -> matchday. Fixtures that are not in a
+ * numbered knockout stage are simply absent from the result.
+ *
+ * The provider labels both legs of a tie with the same round ("Round of 16"),
+ * so the leg has to be worked out:
+ *
+ *  1. The tie's other leg is the fixture in the same stage between the same
+ *     two clubs. The earlier kickoff is the first leg.
+ *  2. If there is no other leg to compare with (teams not yet known, or the
+ *     provider has only published one leg), fall back to the calendar: legs
+ *     are a week apart, so anything within four days of the stage's earliest
+ *     kickoff is a first leg.
+ *
+ * Pure: pass the whole season's fixtures from one provider response, so a tie
+ * is always seen with its partner.
+ */
+export function assignKnockoutMatchdays(
+  fixtures: KnockoutFixtureInput[],
+  leaguePhaseMatchdays: number | null,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  if (leaguePhaseMatchdays == null) return out;
+
+  const numbered = fixtures.filter((f) => KNOCKOUT_MATCHDAY_OFFSETS[f.stage] != null);
+
+  const pairKey = (f: KnockoutFixtureInput): string | null => {
+    if (f.homeTeamId == null || f.awayTeamId == null) return null;
+    const a = String(f.homeTeamId);
+    const b = String(f.awayTeamId);
+    return `${f.stage}|${a < b ? `${a}|${b}` : `${b}|${a}`}`;
+  };
+
+  const byPair = new Map<string, KnockoutFixtureInput[]>();
+  const earliestByStage = new Map<string, number>();
+  for (const f of numbered) {
+    const key = pairKey(f);
+    if (key) byPair.set(key, [...(byPair.get(key) ?? []), f]);
+    const t = new Date(f.kickoffUtc).getTime();
+    const prev = earliestByStage.get(f.stage);
+    if (prev == null || t < prev) earliestByStage.set(f.stage, t);
+  }
+
+  for (const f of numbered) {
+    const legs = KNOCKOUT_MATCHDAY_OFFSETS[f.stage]!.length;
+    let leg = 1;
+
+    if (legs > 1) {
+      const key = pairKey(f);
+      const tie = key ? byPair.get(key) ?? [] : [];
+      const partner = tie.find((o) => o.providerFixtureId !== f.providerFixtureId);
+      if (partner && tie.length === 2) {
+        // Compared as instants: the provider sends offsets, not always "Z".
+        const mine = new Date(f.kickoffUtc).getTime();
+        const theirs = new Date(partner.kickoffUtc).getTime();
+        // Same kickoff can't happen for two legs; tie-break on id so the
+        // answer is at least deterministic if the provider sends nonsense.
+        const first =
+          mine < theirs ||
+          (mine === theirs && f.providerFixtureId < partner.providerFixtureId);
+        leg = first ? 1 : 2;
+      } else {
+        const t = new Date(f.kickoffUtc).getTime();
+        const earliest = earliestByStage.get(f.stage) ?? t;
+        leg = t - earliest < FIRST_LEG_SPAN_MS ? 1 : 2;
+      }
+    }
+
+    const md = knockoutMatchday(f.stage, leg, leaguePhaseMatchdays);
+    if (md != null) out.set(f.providerFixtureId, md);
+  }
+
+  return out;
 }

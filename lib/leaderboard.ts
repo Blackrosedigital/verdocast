@@ -109,6 +109,9 @@ export interface SeasonLeaderboardData {
   competitionName: string;
   seasonLabel: string;
   unitLabel: string;
+  /** League-phase length; matchdays beyond it are knockout legs (see
+   *  `matchdayLabel` in lib/season.ts). Null for a season without one. */
+  totalMatchdays: number | null;
   matchday: number;
   matchdays: number[];
   startMatchday: number | null;
@@ -139,7 +142,7 @@ export async function getSeasonLeaderboard(
 
   const { data: season } = await admin
     .from("seasons")
-    .select("label, competitions!inner(name, kind)")
+    .select("label, total_matchdays, competitions!inner(name, kind)")
     .eq("id", league.season_id)
     .maybeSingle();
   if (!season) return { ok: true, data: null };
@@ -177,6 +180,7 @@ export async function getSeasonLeaderboard(
         competitionName: competition?.name ?? "",
         seasonLabel: season.label,
         unitLabel: matchdayUnitLabel(competition?.kind ?? "league"),
+        totalMatchdays: season.total_matchdays,
         matchday: start ?? 1,
         matchdays: [],
         startMatchday: start,
@@ -213,6 +217,7 @@ export async function getSeasonLeaderboard(
       competitionName: competition?.name ?? "",
       seasonLabel: season.label,
       unitLabel: matchdayUnitLabel(competition?.kind ?? "league"),
+      totalMatchdays: season.total_matchdays,
       matchday,
       matchdays: scoredMatchdays,
       startMatchday: start,

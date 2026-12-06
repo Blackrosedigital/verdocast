@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { isKnockoutMatchday, matchdayLabel } from "@/lib/season";
 import { cn } from "@/lib/utils";
 
 /**
@@ -112,6 +113,10 @@ export function MatchdayHeader({
   currentMatchday,
 }: MatchdayHeaderProps) {
   const remaining = useCountdown(deadlineIso);
+  // totalMatchdays is the league phase's length (UCL 8); beyond it are the
+  // knockout legs, which have names rather than numbers.
+  const label = (md: number) => matchdayLabel(md, unitLabel, totalMatchdays);
+  const knockout = isKnockoutMatchday(matchday, totalMatchdays);
   const href = (md: number) => `/league/${leagueCode}/predict?md=${md}`;
 
   const status = state.beforeLeagueStart
@@ -128,9 +133,9 @@ export function MatchdayHeader({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h2 className="font-display text-3xl tracking-wide text-foreground sm:text-4xl">
-              {unitLabel} {matchday}
+              {label(matchday)}
             </h2>
-            {totalMatchdays && (
+            {totalMatchdays && !knockout && (
               <span className="font-mono text-xs text-muted-foreground">
                 of {totalMatchdays}
               </span>
@@ -183,14 +188,18 @@ export function MatchdayHeader({
 
       {state.beforeLeagueStart && startMatchday != null && (
         <p className="mt-4 text-sm text-muted-foreground">
-          Your league starts at {unitLabel.toLowerCase()} {startMatchday}. These
+          Your league starts at{" "}
+          {isKnockoutMatchday(startMatchday, totalMatchdays)
+            ? `the ${label(startMatchday)}`
+            : label(startMatchday).toLowerCase()}
+          . These
           results are here for context and score nothing.
         </p>
       )}
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
         <NavLink href={prevMatchday != null ? href(prevMatchday) : null}>
-          ← {unitLabel} {prevMatchday ?? ""}
+          ← {prevMatchday != null ? label(prevMatchday) : unitLabel}
         </NavLink>
         {currentMatchday != null && currentMatchday !== matchday && (
           <Link
@@ -201,7 +210,7 @@ export function MatchdayHeader({
           </Link>
         )}
         <NavLink href={nextMatchday != null ? href(nextMatchday) : null} align="right">
-          {unitLabel} {nextMatchday ?? ""} →
+          {nextMatchday != null ? label(nextMatchday) : unitLabel} →
         </NavLink>
       </div>
     </div>

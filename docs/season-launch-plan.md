@@ -145,4 +145,4 @@ Four and a half weeks, solo, for a data-model migration plus a new prediction su
 
 - Nobody has visually checked the predict, leaderboard or `/start` pages. Data layers are tested; the pages compile.
 - No live reminder email has been sent - only dry runs.
-- UCL knockout fixtures do not exist at the provider until the January draw. Ingestion will insert them automatically.
+- UCL knockout fixtures do not exist at the provider until each draw. Ingestion inserts them and numbers each leg as a matchday (9–17) so the weekly loop carries on; the leg rule has only been tested against synthetic fixtures, not a real provider response.

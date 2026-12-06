@@ -259,7 +259,11 @@ async function main() {
                  case when $9::match_status = 'finished' then now() else null end)
        on conflict (provider_fixture_id) do update
          set stage = excluded.stage,
-             matchday = excluded.matchday,
+             -- Knockout legs get their matchday from the ingestion job
+             -- (lib/provider-football.ts, assignKnockoutMatchdays), not from
+             -- here: this script has no copy of that rule and must not drift
+             -- from it. So a null from the seeder never erases one.
+             matchday = coalesce(excluded.matchday, fixtures.matchday),
              home_team_id = excluded.home_team_id,
              away_team_id = excluded.away_team_id,
              kickoff_utc = excluded.kickoff_utc,

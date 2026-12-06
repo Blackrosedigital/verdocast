@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/db";
 import {
+  assignKnockoutMatchdays,
   mapProviderStatus,
   mapRound,
   ninetyMinuteScore,
@@ -27,6 +28,12 @@ import { applyFixtureResult } from "@/lib/results";
  * to a stage we track. That is how the Champions League knockout bracket
  * arrives: those ties don't exist until the January draw, and this job picks
  * them up on the next poll without anyone re-running the seeder.
+ *
+ * Knockout legs are numbered as matchdays continuing on from the league phase
+ * (lib/season.ts, `knockoutMatchday`), which is what lets the predict view,
+ * leaderboards and reminders carry on into February unchanged. This job is the
+ * single owner of that numbering: the seeder leaves a knockout matchday null
+ * (or keeps whatever is there), and this job fills in any that are missing.
  */
 
 const API_BASE = "https://v3.football.api-sports.io";
@@ -77,7 +84,7 @@ export async function ingestResults(): Promise<IngestSummary> {
   const { data: seasons } = await admin
     .from("seasons")
     .select(
-      "id, label, provider_season_id, competitions!inner(name, provider_competition_id)",
+      "id, label, provider_season_id, total_matchdays, competitions!inner(name, provider_competition_id)",
     )
     .eq("status", "active");
 
@@ -125,7 +132,7 @@ export async function ingestResults(): Promise<IngestSummary> {
 
     const { data: ours } = await admin
       .from("fixtures")
-      .select("id, provider_fixture_id, status")
+      .select("id, provider_fixture_id, status, matchday, kickoff_utc, home_team_id, away_team_id")
       .eq("season_id", season.id);
     const byProviderId = new Map(
       (ours ?? [])
@@ -142,6 +149,24 @@ export async function ingestResults(): Promise<IngestSummary> {
     const teamByProviderId = new Map(
       (teamRows ?? []).map((t) => [t.provider_team_id as string, t.id]),
     );
+
+    // Matchday numbers for knockout legs, worked out over the whole response
+    // so each tie is seen alongside its other leg.
+    const knockoutMatchdays = assignKnockoutMatchdays(
+      apiFixtures.flatMap((fx) => {
+        const mapped = mapRound(fx.league.round);
+        if (!mapped || mapped.matchday != null) return [];
+        return [{
+          providerFixtureId: String(fx.fixture.id),
+          stage: mapped.stage,
+          kickoffUtc: fx.fixture.date,
+          homeTeamId: fx.teams.home?.id ?? null,
+          awayTeamId: fx.teams.away?.id ?? null,
+        }];
+      }),
+      season.total_matchdays,
+    );
+    const nowMs = Date.now();
 
     const summary: SeasonIngestSummary = {
       competition: name, season: season.label,
@@ -160,16 +185,17 @@ export async function ingestResults(): Promise<IngestSummary> {
       const status = mapProviderStatus(fx.fixture.status.short);
       const { home, away } = ninetyMinuteScore(fx, status);
       const existing = byProviderId.get(providerId);
+      const matchday = mapped.matchday ?? knockoutMatchdays.get(providerId) ?? null;
+      const homeTeamId = teamByProviderId.get(String(fx.teams.home?.id)) ?? null;
+      const awayTeamId = teamByProviderId.get(String(fx.teams.away?.id)) ?? null;
 
       if (!existing) {
         // New to us — a knockout tie created by a draw, or a fixture added
         // after the season was seeded.
-        const homeTeamId = teamByProviderId.get(String(fx.teams.home.id)) ?? null;
-        const awayTeamId = teamByProviderId.get(String(fx.teams.away.id)) ?? null;
         const { error } = await admin.from("fixtures").insert({
           season_id: season.id,
           stage: mapped.stage,
-          matchday: mapped.matchday,
+          matchday,
           home_team_id: homeTeamId,
           away_team_id: awayTeamId,
           kickoff_utc: fx.fixture.date,
@@ -185,14 +211,29 @@ export async function ingestResults(): Promise<IngestSummary> {
         continue;
       }
 
-      // A postponement moves the kickoff, which re-opens the prediction window
-      // through the existing lockdown trigger. Written separately from the
-      // result because applyFixtureResult deliberately owns only status/score.
-      await admin
-        .from("fixtures")
-        .update({ kickoff_utc: fx.fixture.date })
-        .eq("id", existing.id)
-        .neq("kickoff_utc", fx.fixture.date);
+      // Schedule changes, written separately from the result because
+      // applyFixtureResult deliberately owns only status/score:
+      //  - A postponement moves the kickoff, which re-opens the prediction
+      //    window through the existing lockdown trigger.
+      //  - A knockout fixture that reached us without a matchday (inserted
+      //    before numbering existed, or by the seeder) gets one. Only ever
+      //    null -> number: a matchday that is already set is never moved,
+      //    because predictions, reminders and points are keyed on it.
+      //  - A tie whose teams were unknown when it was inserted gets them once
+      //    the provider names them — but only before kickoff, so a fixture
+      //    people have already predicted on never silently changes opponents.
+      const schedule: { kickoff_utc?: string; matchday?: number; home_team_id?: string; away_team_id?: string } = {};
+      if (new Date(existing.kickoff_utc).getTime() !== new Date(fx.fixture.date).getTime()) {
+        schedule.kickoff_utc = fx.fixture.date;
+      }
+      if (existing.matchday == null && matchday != null) schedule.matchday = matchday;
+      if (new Date(existing.kickoff_utc).getTime() > nowMs) {
+        if (homeTeamId && existing.home_team_id == null) schedule.home_team_id = homeTeamId;
+        if (awayTeamId && existing.away_team_id == null) schedule.away_team_id = awayTeamId;
+      }
+      if (Object.keys(schedule).length > 0) {
+        await admin.from("fixtures").update(schedule).eq("id", existing.id);
+      }
 
       const outcome = await applyFixtureResult(admin, {
         matchId: existing.id,

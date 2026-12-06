@@ -71,7 +71,7 @@ export async function sendMatchdayReminder(
     const { error } = await resend.emails.send({
       from: FROM,
       to,
-      subject: `${props.unitLabel} ${props.matchday} locks ${props.deadline} — ${outstanding} pick${outstanding === 1 ? "" : "s"} missing`,
+      subject: `${props.matchdayName ?? `${props.unitLabel} ${props.matchday}`} locks ${props.deadline} — ${outstanding} pick${outstanding === 1 ? "" : "s"} missing`,
       html,
     });
     if (error) return { ok: false, error: error.message };
