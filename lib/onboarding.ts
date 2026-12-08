@@ -18,6 +18,8 @@ export type OnboardingResolution =
       license: Tables<"licenses">;
       email: string;
       existingLeague: Tables<"leagues"> | null;
+      /** When the Checkout Session was created, ms since epoch. */
+      checkoutCreatedAt: number;
     };
 
 /** A sensible placeholder org name derived from the buyer's email domain. */
@@ -138,6 +140,7 @@ export async function resolveOnboarding(
     license,
     email,
     existingLeague: leagues?.[0] ?? null,
+    checkoutCreatedAt: session.created * 1000,
   };
 }
 

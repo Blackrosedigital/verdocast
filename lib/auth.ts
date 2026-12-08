@@ -30,14 +30,13 @@ export async function requireAdmin(): Promise<User> {
 }
 
 /**
- * Site super-admin (you) — for the private stats dashboard. Set
- * SUPERADMIN_EMAILS (comma-separated); falls back to the founder email.
+ * Site super-admin — for the private stats dashboard. Set SUPERADMIN_EMAILS
+ * (comma-separated). There is deliberately no hardcoded fallback: the repo is
+ * public, and a default list tells an attacker exactly whose account to target.
+ * Unset means nobody is a super-admin.
  */
 export function isSuperAdmin(email: string | null | undefined): boolean {
-  const list = (
-    process.env.SUPERADMIN_EMAILS ??
-    "christopher@emtech.com,christophermensah@gmail.com"
-  )
+  const list = (process.env.SUPERADMIN_EMAILS ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
@@ -45,6 +44,11 @@ export function isSuperAdmin(email: string | null | undefined): boolean {
 }
 
 /**
+ * DANGER: this signs in as `email` WITHOUT proving the caller controls that
+ * inbox. Only call it when ownership of the email is already established by
+ * something the caller could not forge (e.g. a Stripe Checkout the caller has
+ * just completed). Never call it on user-typed input: that is account takeover.
+ *
  * Establish a Supabase session for `email` server-side (no email round-trip):
  * ensure the user exists, mint a magic-link token with the service role, then
  * verify it on the cookie client to set the session. MUST be called from a

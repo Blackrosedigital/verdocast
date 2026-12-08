@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
+import { createClient } from "@/lib/db-browser";
 import { joinLeague } from "@/lib/invitations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,7 @@ export function JoinForm({
   emailLocked,
   leagueName,
   referral = "",
+  initialName = "",
 }: {
   code: string;
   email: string;
@@ -21,12 +23,73 @@ export function JoinForm({
   emailLocked: boolean;
   leagueName: string;
   referral?: string;
+  initialName?: string;
 }) {
   const [email, setEmail] = useState(initialEmail);
-  const [displayName, setDisplayName] = useState("");
+  const [displayName, setDisplayName] = useState(initialName);
   const [joined, setJoined] = useState(false);
+  // "verify": we've emailed a one-time code; the join completes once it's entered.
+  const [stage, setStage] = useState<"details" | "verify">("details");
+  const [otp, setOtp] = useState("");
   const [pending, startTransition] = useTransition();
   const { toast } = useToast();
+
+  /** Where the emailed magic link lands: back here, signed in, details kept. */
+  function returnUrl(): string {
+    const params = new URLSearchParams();
+    if (sig) {
+      params.set("email", email.trim().toLowerCase());
+      params.set("sig", sig);
+    }
+    params.set("name", displayName.trim());
+    if (referral) params.set("ref", referral);
+    const next = `/league/${encodeURIComponent(code)}/join?${params.toString()}`;
+    return `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+  }
+
+  async function attemptJoin(): Promise<"joined" | "verify_email" | null> {
+    const res = await joinLeague({
+      code,
+      email: email.trim(),
+      sig,
+      displayName: displayName.trim(),
+      ref: referral || undefined,
+    });
+    if (!res.ok) {
+      toast({
+        title: "Couldn’t join",
+        description: res.error,
+        variant: "destructive",
+      });
+      return null;
+    }
+    return res.data.status;
+  }
+
+  function verifyAndJoin() {
+    if (!otp.trim()) {
+      toast({ title: "Enter the 6-digit code." });
+      return;
+    }
+    startTransition(async () => {
+      const supabase = createClient();
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: otp.trim(),
+        type: "email",
+      });
+      if (error) {
+        toast({
+          title: "Invalid or expired code",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+      const status = await attemptJoin();
+      if (status === "joined") setJoined(true);
+    });
+  }
 
   function submit() {
     if (!emailLocked && !email.trim()) {
@@ -38,22 +101,28 @@ export function JoinForm({
       return;
     }
     startTransition(async () => {
-      const res = await joinLeague({
-        code,
-        email: email.trim(),
-        sig,
-        displayName: displayName.trim(),
-        ref: referral || undefined,
+      const status = await attemptJoin();
+      if (status === "joined") {
+        setJoined(true);
+        return;
+      }
+      if (status !== "verify_email") return;
+
+      // Prove the email before joining: Supabase sends a code and a magic link.
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim().toLowerCase(),
+        options: { shouldCreateUser: true, emailRedirectTo: returnUrl() },
       });
-      if (!res.ok) {
+      if (error) {
         toast({
-          title: "Couldn’t join",
-          description: res.error,
+          title: "Couldn’t send the code",
+          description: error.message,
           variant: "destructive",
         });
         return;
       }
-      setJoined(true);
+      setStage("verify");
     });
   }
 
@@ -78,6 +147,45 @@ export function JoinForm({
             View the leaderboard
           </Link>
         </div>
+      </div>
+    );
+  }
+
+  if (stage === "verify") {
+    return (
+      <div className="w-full max-w-sm space-y-4">
+        <div className="space-y-2">
+          <label htmlFor="otp" className="text-sm font-medium text-foreground">
+            Enter the code sent to {email.trim().toLowerCase()}
+          </label>
+          <Input
+            id="otp"
+            inputMode="numeric"
+            autoFocus
+            maxLength={6}
+            value={otp}
+            placeholder="123456"
+            onChange={(e) => setOtp(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && verifyAndJoin()}
+            className="text-center font-mono text-lg tracking-[0.4em]"
+          />
+        </div>
+        <Button className="w-full" onClick={verifyAndJoin} disabled={pending}>
+          {pending ? "Verifying…" : `Verify & join ${leagueName}`}
+        </Button>
+        <p className="text-center text-xs text-muted-foreground">
+          Or tap the link in the same email to finish joining.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setStage("details");
+            setOtp("");
+          }}
+          className="w-full text-center text-xs text-muted-foreground hover:text-foreground"
+        >
+          Use a different email
+        </button>
       </div>
     );
   }

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { requireUser, signInWithEmail } from "@/lib/auth";
+import { getUser, requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/db";
 import { sendInvitation } from "@/lib/email";
 import { buildJoinUrl, normalizeEmail, verifyJoin } from "@/lib/sign-url";
@@ -136,9 +136,28 @@ const JoinSchema = z.object({
   ref: z.string().trim().max(60).optional(),
 });
 
+export type JoinStatus =
+  /** The member row exists and the caller is signed in as that email. */
+  | "joined"
+  /**
+   * The caller is not signed in as `email`. Nothing was written: the client
+   * must prove the email with a one-time code / magic link, then call again.
+   */
+  | "verify_email";
+
 /**
- * Join a league from a signed invite link: re-verify the HMAC signature, create
- * the member (within cap), and sign the user in for ongoing auth.
+ * Join a league. A member is only ever created for an email the caller has
+ * PROVEN they control, i.e. they hold a Supabase session for that exact email.
+ *
+ * Earlier this minted a session server-side for whatever email was typed,
+ * which let anyone with a join code sign in as anyone (an org owner, a
+ * super-admin). Neither a join code nor an invite signature proves inbox
+ * ownership: join codes are shared publicly, and signed links are shown to the
+ * league admin when email isn't configured. So when the caller isn't already
+ * signed in as `email`, this returns `verify_email` and writes nothing; the
+ * client sends a Supabase OTP (code + magic link) and retries once verified.
+ *
+ * Signed invites still verify (tampering is rejected) and lock the email field.
  */
 export async function joinLeague(input: {
   code: string;
@@ -146,7 +165,7 @@ export async function joinLeague(input: {
   sig: string;
   displayName: string;
   ref?: string;
-}): Promise<ActionResult<{ leagueName: string }>> {
+}): Promise<ActionResult<{ leagueName: string; status: JoinStatus }>> {
   const parsed = JoinSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -159,7 +178,7 @@ export async function joinLeague(input: {
   const email = normalizeEmail(parsed.data.email);
   const referralSource = ref?.trim() || null;
 
-  // Signed email invites must verify; general (unsigned) links are code-gated.
+  // A signature that's present must verify; general links are code-gated.
   if (sig && !verifyJoin(code, email, sig)) {
     return {
       ok: false,
@@ -186,25 +205,27 @@ export async function joinLeague(input: {
     .eq("email", email)
     .maybeSingle();
 
+  // Fail fast on a full league before asking anyone to check their inbox.
+  if (!existingMember) {
+    const full = await isLeagueFull(admin, league.id, league.license_id);
+    if (full) {
+      return { ok: false, error: "This league is full.", code: "cap_reached" };
+    }
+  }
+
+  // Proof of email ownership: an existing session for exactly this address.
+  const user = await getUser();
+  const sessionEmail = user?.email ? normalizeEmail(user.email) : null;
+  if (sessionEmail !== email) {
+    return { ok: true, data: { leagueName: league.name, status: "verify_email" } };
+  }
+
   if (existingMember) {
     await admin
       .from("members")
       .update({ display_name: displayName })
       .eq("id", existingMember.id);
   } else {
-    const { count } = await admin
-      .from("members")
-      .select("*", { count: "exact", head: true })
-      .eq("league_id", league.id);
-    const { data: license } = await admin
-      .from("licenses")
-      .select("max_members")
-      .eq("id", league.license_id)
-      .maybeSingle();
-    if ((count ?? 0) >= (license?.max_members ?? 0)) {
-      return { ok: false, error: "This league is full.", code: "cap_reached" };
-    }
-
     const { error } = await admin.from("members").insert({
       league_id: league.id,
       email,
@@ -226,6 +247,22 @@ export async function joinLeague(input: {
     }
   }
 
-  await signInWithEmail(email);
-  return { ok: true, data: { leagueName: league.name } };
+  return { ok: true, data: { leagueName: league.name, status: "joined" } };
+}
+
+async function isLeagueFull(
+  admin: ReturnType<typeof createAdminClient>,
+  leagueId: string,
+  licenseId: string,
+): Promise<boolean> {
+  const { count } = await admin
+    .from("members")
+    .select("*", { count: "exact", head: true })
+    .eq("league_id", leagueId);
+  const { data: license } = await admin
+    .from("licenses")
+    .select("max_members")
+    .eq("id", licenseId)
+    .maybeSingle();
+  return (count ?? 0) >= (license?.max_members ?? 0);
 }

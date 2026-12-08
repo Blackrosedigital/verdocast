@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { JoinForm } from "@/components/league/join-form";
 import { TrustLine } from "@/components/marketing/trust-line";
+import { getUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/db";
 import { normalizeEmail, verifyJoin } from "@/lib/sign-url";
 
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
  * Join landing. Two ways in:
  *  - Signed email invite (?email=&sig=): email is verified + locked.
  *  - General shared link (no sig): anyone with the league code self-joins.
+ * Either way the email must then be proven (signed-in session, or a one-time
+ * code / magic link) before the member is created — see joinLeague.
  * A signature that's PRESENT but wrong is treated as tampering. `?ref=` is
  * captured for creator/channel attribution. League branding (colour + logo) is
  * applied when set.
@@ -20,10 +23,15 @@ export default async function JoinPage({
   searchParams,
 }: {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ email?: string; sig?: string; ref?: string }>;
+  searchParams: Promise<{
+    email?: string;
+    sig?: string;
+    ref?: string;
+    name?: string;
+  }>;
 }) {
   const { code } = await params;
-  const { email: rawEmail, sig, ref } = await searchParams;
+  const { email: rawEmail, sig, ref, name } = await searchParams;
 
   const admin = createAdminClient();
   const { data: league } = await admin
@@ -37,6 +45,13 @@ export default async function JoinPage({
   const email = rawEmail ? normalizeEmail(rawEmail) : "";
   const signedValid = Boolean(email && sig && verifyJoin(code, email, sig));
   const tampered = Boolean(sig) && !signedValid;
+
+  // Back from the magic link (or already signed in): the session's email is
+  // proven, so prefill and lock it unless a signed invite names another one.
+  const user = signedValid ? null : await getUser();
+  const sessionEmail = user?.email ? normalizeEmail(user.email) : "";
+  const formEmail = signedValid ? email : sessionEmail || email;
+  const emailLocked = signedValid || Boolean(sessionEmail);
 
   // Brand accent overrides --primary for this page when the league sets one.
   const brandStyle = league.brand_color
@@ -79,11 +94,12 @@ export default async function JoinPage({
       ) : (
         <JoinForm
           code={code}
-          email={email}
-          sig={sig ?? ""}
-          emailLocked={signedValid}
+          email={formEmail}
+          sig={signedValid ? (sig ?? "") : ""}
+          emailLocked={emailLocked}
           leagueName={league.name}
           referral={ref ?? ""}
+          initialName={(name ?? "").slice(0, 80)}
         />
       )}
 

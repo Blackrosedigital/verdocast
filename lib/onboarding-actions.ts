@@ -15,6 +15,14 @@ export type CompleteOnboardingResult = {
   code: string;
 };
 
+/**
+ * How long after checkout the success page may sign the buyer in without an
+ * email round-trip. The Checkout Session id travels in the success URL
+ * (history, analytics, referrers), so it must not work as a login token for
+ * long. Stripe sessions themselves expire after 24h at most.
+ */
+const AUTO_SIGN_IN_WINDOW_MS = 30 * 60 * 1000;
+
 const Schema = z.object({
   sessionId: z.string().min(1),
   orgName: z.string().trim().min(1, "Enter your company name").max(120),
@@ -88,7 +96,17 @@ export async function completeOnboarding(input: {
     };
   }
 
-  const { org, license, email, existingLeague } = resolution;
+  const { org, license, email, existingLeague, checkoutCreatedAt } = resolution;
+
+  // Onboarding already finished for this checkout. Anyone replaying the
+  // session id (a leaked success URL) gets no session and can't rename the
+  // org: send them to the normal email sign-in instead.
+  if (existingLeague) {
+    redirect(
+      `/login?next=${encodeURIComponent(`/admin/league/${existingLeague.slug}`)}`,
+    );
+  }
+
   const admin = createAdminClient();
 
   await admin
@@ -96,10 +114,7 @@ export async function completeOnboarding(input: {
     .update({ name: orgName, updated_at: new Date().toISOString() })
     .eq("id", org.id);
 
-  // Idempotent: if a league already exists (re-submit/refresh), reuse it.
-  const league =
-    existingLeague ??
-    (await createLeague(admin, { org, license, leagueName, email }));
+  const league = await createLeague(admin, { org, license, leagueName, email });
   if (!league) {
     return {
       ok: false,
@@ -108,7 +123,16 @@ export async function completeOnboarding(input: {
     };
   }
 
-  await signInWithEmail(email);
+  // One-time, short-lived convenience sign-in for the buyer who just paid.
+  // Outside the window they prove their email like everyone else.
+  const fresh = Date.now() - checkoutCreatedAt < AUTO_SIGN_IN_WINDOW_MS;
+  if (!fresh || !(await signInWithEmail(email))) {
+    redirect(
+      `/login?next=${encodeURIComponent(
+        `/admin/league/${league.slug}?welcome=${league.join_code}`,
+      )}`,
+    );
+  }
 
   redirect(
     `/admin/league/${league.slug}?welcome=${encodeURIComponent(league.join_code)}`,
