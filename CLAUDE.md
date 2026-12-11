@@ -4,6 +4,25 @@ This file is the architectural contract for the Verdocast codebase. Claude Code 
 
 > **Product reference:** [`docs/PRD.md`](docs/PRD.md) covers product intent, personas, user journeys, monetization, and roadmap. This file stays authoritative for tech/architecture; the PRD defers to it on those.
 
+## Engineering playbook
+
+This repo follows the Black Rose Digital engineering playbook (`Blackrosedigital/engineering-playbook`, private).
+
+- **Where it is:** clone it beside this repo as `../engineering-playbook`. If it is not there, read files with `gh api repos/Blackrosedigital/engineering-playbook/contents/<path> --jq .content | base64 -d`. Never copy playbook files into this repo.
+- **Read before acting:** `README.md`, the `playbook/` file for the area you are working in, and this product's annex, `annexes/verdocast.md`.
+- **Precedence:** the playbook sets the floor. This file and the annex may be stricter, never looser.
+- **Agents:** `.claude/agents/` holds the six shared agents (architect, security, code-review, testing, devops, compliance). They are synced from the playbook; do not edit them here.
+- **Three gates, all approved by Christopher:** design (architect, security), merge (code-review, testing, security), release (devops, compliance).
+- **Records:** ADRs in `docs/adr/`, threat models in `docs/security/`, compliance checklists in `docs/compliance/`, runbooks in `docs/runbooks/`.
+
+### Commands
+
+- Install: `pnpm install`
+- Lint: `pnpm lint`
+- Test: `pnpm test`
+- Coverage: `pnpm test -- --coverage`
+- End-to-end: `pnpm e2e`
+
 ## Product
 
 **Verdocast** is a football prediction league product: companies and groups run branded leagues, members predict scores, a leaderboard tracks them.
