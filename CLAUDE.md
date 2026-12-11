@@ -4,6 +4,25 @@ This file is the architectural contract for the Verdocast codebase. Claude Code 
 
 > **Product reference:** [`docs/PRD.md`](docs/PRD.md) covers product intent, personas, user journeys, monetization, and roadmap. This file stays authoritative for tech/architecture; the PRD defers to it on those.
 
+## Engineering playbook
+
+This repo follows the Black Rose Digital engineering playbook (`Blackrosedigital/engineering-playbook`, private).
+
+- **Where it is:** clone it beside this repo as `../engineering-playbook`. If it is not there, read files with `gh api repos/Blackrosedigital/engineering-playbook/contents/<path> --jq .content | base64 -d`. Never copy playbook files into this repo.
+- **Read before acting:** `README.md`, the `playbook/` file for the area you are working in, and this product's annex, `annexes/verdocast.md`.
+- **Precedence:** the playbook sets the floor. This file and the annex may be stricter, never looser.
+- **Agents:** `.claude/agents/` holds the six shared agents (architect, security, code-review, testing, devops, compliance). They are synced from the playbook; do not edit them here.
+- **Three gates, all approved by Christopher:** design (architect, security), merge (code-review, testing, security), release (devops, compliance).
+- **Records:** ADRs in `docs/adr/`, threat models in `docs/security/`, compliance checklists in `docs/compliance/`, runbooks in `docs/runbooks/`.
+
+### Commands
+
+- Install: `pnpm install`
+- Lint: `pnpm lint`
+- Test: `pnpm test`
+- Coverage: `pnpm test -- --coverage`
+- End-to-end: `pnpm e2e`
+
 ## Product
 
 **Verdocast** is a football prediction league product: companies and groups run branded leagues, members predict scores, a leaderboard tracks them.
@@ -165,7 +184,7 @@ Stored as JSONB in `leagues.scoring_rules` so Enterprise customers can be custom
 - **Vitest** for unit tests. `lib/scoring.ts` and `lib/tournament.ts` MUST have 100% test coverage. The same bar applies to the pure season modules — `lib/season.ts`, `lib/league-standings.ts`, `lib/reminders.ts` — where a bug is a member shown points they never earned, or emailed at the wrong time.
 - DB-backed tests hit a **real** database via the service role. They create their own throwaway competition/season/fixtures rather than touching the seeded PL/UCL data, and must tear down in an order that respects `ON DELETE RESTRICT` on `fixtures.home_team_id` — competitions (cascading to fixtures) before teams.
 - **Playwright** for one end-to-end happy path: admin buys license → creates league → invites member → member predicts → match scored → leaderboard updates.
-- Skip "perfect" test coverage elsewhere. Pre-launch this is a speed game.
+- **Everything else: at least 90% line coverage** (playbook rule TEST-04, `annexes/verdocast.md`). Generated code, type-only files and vendored code are excluded and listed in the coverage config. Coverage must not drop on any pull request.
 
 ## Performance budgets
 
