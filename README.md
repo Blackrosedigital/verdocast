@@ -2,7 +2,7 @@
 
 **Forecast every match. Settle every debate.**
 
-A B2B SaaS that lets companies run branded World Cup 2026 prediction leagues for their employees, with a consumer tournament pass and an editorial layer riding the same data.
+A B2B SaaS that lets companies run branded prediction leagues for their employees, with a consumer tournament pass and an editorial layer riding the same data.
 
 ## TL;DR
 
