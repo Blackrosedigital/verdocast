@@ -184,7 +184,7 @@ Stored as JSONB in `leagues.scoring_rules` so Enterprise customers can be custom
 - **Vitest** for unit tests. `lib/scoring.ts` and `lib/tournament.ts` MUST have 100% test coverage. The same bar applies to the pure season modules — `lib/season.ts`, `lib/league-standings.ts`, `lib/reminders.ts` — where a bug is a member shown points they never earned, or emailed at the wrong time.
 - DB-backed tests hit a **real** database via the service role. They create their own throwaway competition/season/fixtures rather than touching the seeded PL/UCL data, and must tear down in an order that respects `ON DELETE RESTRICT` on `fixtures.home_team_id` — competitions (cascading to fixtures) before teams.
 - **Playwright** for one end-to-end happy path: admin buys license → creates league → invites member → member predicts → match scored → leaderboard updates.
-- Skip "perfect" test coverage elsewhere. Pre-launch this is a speed game.
+- **Everything else: at least 90% line coverage** (playbook rule TEST-04, `annexes/verdocast.md`). Generated code, type-only files and vendored code are excluded and listed in the coverage config. Coverage must not drop on any pull request.
 
 ## Performance budgets
 
