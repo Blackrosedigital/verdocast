@@ -166,6 +166,7 @@ Stored as JSONB in `leagues.scoring_rules` so Enterprise customers can be custom
 
 - Members and admins use **Supabase magic links**. No passwords.
 - The first email used to pay via Stripe Checkout becomes the org's admin (stored on `organizations.owner_email`).
+- **The Checkout email is unverified.** Stripe lets the buyer type any address, so paying proves nothing about the inbox. Never create a session from it (or from any typed email): the buyer proves it with a Supabase OTP code or magic link, like every other sign-in. Never mint sessions with the service role (`auth.admin.generateLink` + `verifyOtp`). See `docs/security/checkout-onboarding-threat-model.md`.
 - A user can be the admin of one or many orgs (cross-organization membership not in v1).
 
 ## Things to never do
