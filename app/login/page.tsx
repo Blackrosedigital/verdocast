@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LoginForm } from "@/components/auth/login-form";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 export const metadata: Metadata = {
   title: "Sign in - Verdocast",
@@ -14,7 +15,7 @@ export default async function LoginPage({
 }) {
   const { next } = await searchParams;
   // Only allow internal redirect targets.
-  const safeNext = next && next.startsWith("/") ? next : "/admin";
+  const safeNext = safeNextPath(next);
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-8 px-6 py-16">

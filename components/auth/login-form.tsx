@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/db-browser";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -10,12 +11,14 @@ import { useToast } from "@/hooks/use-toast";
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH === "true";
 
 export function LoginForm({
-  next = "/admin",
+  next: rawNext = "/admin",
   allowSignup = false,
 }: {
   next?: string;
   allowSignup?: boolean;
 } = {}) {
+  // Re-checked here too: this component does the final redirect itself.
+  const next = safeNextPath(rawNext);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [stage, setStage] = useState<"email" | "code">("email");
